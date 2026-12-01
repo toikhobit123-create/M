@@ -216,36 +216,41 @@ fun CardManaPreviewBanner(
     }
     Surface(
         modifier = modifier.testTag("card_mana_preview_banner"),
-        shape = RoundedCornerShape(10.dp),
-        color = if (!preview.hasEnoughMana) Color(0xEE2B1218) else Color(0xEE0F1B2E),
+        shape = RoundedCornerShape(8.dp),
+        color = if (!preview.hasEnoughMana) Color(0xEA2B1218) else Color(0xEA0F1B2E),
         border = BorderStroke(
-            1.2.dp,
+            1.dp,
             when {
                 !preview.hasEnoughMana -> SemanticDanger
                 preview.isSpellLike && preview.spellManaUsed > 0 -> AccentSpellMana
                 else -> AccentGold
             }
         ),
-        shadowElevation = 6.dp
+        shadowElevation = 4.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "$cardName (${preview.cardCost} NL)",
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = descFontSize,
-                color = if (!preview.hasEnoughMana) Color(0xFFFCA5A5) else AccentGold
+                fontSize = (descFontSize.value * 0.78f).coerceIn(8.8f, 10.5f).sp,
+                color = if (!preview.hasEnoughMana) Color(0xFFFCA5A5) else AccentGold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp)
             )
             Text(
                 text = summary,
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = (descFontSize.value * 0.90f).coerceAtLeast(9.5f).sp,
-                color = if (!preview.hasEnoughMana) Color(0xFFFECACA) else TextPrimary
+                fontSize = (descFontSize.value * 0.74f).coerceIn(8.4f, 10f).sp,
+                color = if (!preview.hasEnoughMana) Color(0xFFFECACA) else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -593,10 +592,9 @@ internal fun BoxScope.TargetingAndDragOverlays(
     inspectedHandCard: HandCardInstance?,
     dragWarningText: String?,
     rootOrigin: Offset,
-    safeTop: Dp,
-    promptTopOffset: Dp,
-    previewTopWhenPrompt: Dp,
-    previewTopDefault: Dp,
+    arenaStartPadding: Dp,
+    arenaEndPadding: Dp,
+    maxBannerWidth: Dp,
     warningBottomOffset: Dp,
     handCardWidth: Dp,
     handCardHeight: Dp,
@@ -677,117 +675,116 @@ internal fun BoxScope.TargetingAndDragOverlays(
         else -> null
     }
 
-    AnimatedVisibility(
-        visible = promptMessage != null,
-        enter = fadeIn(tween(120)),
-        exit = fadeOut(tween(180)),
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = safeTop + promptTopOffset)
-            .zIndex(75f)
-    ) {
-        Surface(
-            modifier = Modifier.testTag("targeting_prompt_banner"),
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xEE12243E),
-            border = BorderStroke(1.5.dp, ArcaneCyan),
-            shadowElevation = 8.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = promptMessage ?: "",
-                    fontSize = descFontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = ParchmentWhite
-                )
-                if (isPendingTwoTargetFrostbite && pendingFirstUnitId != null && activePendingCard != null) {
-                    Button(
-                        onClick = { onConfirmSingleTarget(activePendingCard, pendingFirstUnitId) },
-                        modifier = Modifier
-                            .height(36.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("confirm_single_target_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF1F4B6E),
-                            contentColor = ParchmentWhite
-                        )
-                    ) {
-                        Text("Chỉ Đóng Băng 1", fontSize = (descFontSize.value * 0.9f).sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (activePendingSpec?.targetType == TargetType.UNIT_OR_NEXUS && activePendingCard != null) {
-                    if (activePendingSpec.targetSide == TargetSide.ALLY || activePendingSpec.targetSide == TargetSide.ANY) {
-                        Button(
-                            onClick = { onTargetPlayerNexus(activePendingCard) },
-                            modifier = Modifier
-                                .height(36.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("target_player_nexus_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF15655C),
-                                contentColor = ParchmentWhite
-                            )
-                        ) {
-                            Text("Nhà Chính Bạn", fontSize = (descFontSize.value * 0.9f).sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (activePendingSpec.targetSide == TargetSide.ENEMY || activePendingSpec.targetSide == TargetSide.ANY) {
-                        Button(
-                            onClick = { onTargetEnemyNexus(activePendingCard) },
-                            modifier = Modifier
-                                .height(36.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("target_enemy_nexus_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CrimsonNexus,
-                                contentColor = ParchmentWhite
-                            )
-                        ) {
-                            Text("Nhà Chính Địch", fontSize = (descFontSize.value * 0.9f).sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Button(
-                    onClick = {
-                        if (activePendingCard != null) onCancelPendingTarget() else onCancelChallenger()
-                    },
-                    modifier = Modifier
-                        .height(36.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("cancel_target_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2B3E5A),
-                        contentColor = HextechGoldBright
-                    )
-                ) {
-                    Text("Hủy Chọn", fontSize = (descFontSize.value * 0.9f).sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-
-    // Card Cost & Spell/Regular Payment Preview Pill when dragging or targeting a card
     val dragOrTargetCard = (currentDrag as? ActiveDragState.HandCardDrag)?.card ?: activePendingCard
     val dragOrTargetPreview = dragOrTargetCard?.let { combat.previewManaPayment(it) }
-    AnimatedVisibility(
-        visible = inspectedHandCard == null && dragOrTargetCard != null && dragOrTargetPreview != null,
-        enter = fadeIn(tween(110)),
-        exit = fadeOut(tween(160)),
+    val showManaBanner = inspectedHandCard == null && dragOrTargetCard != null && dragOrTargetPreview != null
+    val bannerTextSize = (descFontSize.value * 0.80f).coerceIn(9f, 11f).sp
+    val bannerLineHeight = (descFontSize.value * 0.96f).coerceIn(11f, 13.5f).sp
+    val chipTextSize = (descFontSize.value * 0.78f).coerceIn(8.8f, 10.5f).sp
+
+    // Compact Center-Arena Targeting Prompt & Spell/Card Mana Preview (keeps enemy & player benches unobstructed)
+    Box(
         modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = safeTop + if (promptMessage != null) previewTopWhenPrompt else previewTopDefault)
-            .zIndex(74f)
+            .fillMaxSize()
+            .padding(start = arenaStartPadding, end = arenaEndPadding)
+            .zIndex(75f),
+        contentAlignment = Alignment.Center
     ) {
-        if (dragOrTargetCard != null && dragOrTargetPreview != null) {
-            CardManaPreviewBanner(
-                cardName = dragOrTargetCard.template.name,
-                preview = dragOrTargetPreview,
-                descFontSize = descFontSize
-            )
+        Column(
+            modifier = Modifier.widthIn(max = maxBannerWidth),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            AnimatedVisibility(
+                visible = promptMessage != null,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(180))
+            ) {
+                Surface(
+                    modifier = Modifier.testTag("targeting_prompt_banner"),
+                    shape = RoundedCornerShape(9.dp),
+                    color = Color(0xEA102038),
+                    border = BorderStroke(1.1.dp, ArcaneCyan.copy(alpha = 0.9f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = promptMessage ?: "",
+                            fontSize = bannerTextSize,
+                            lineHeight = bannerLineHeight,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ParchmentWhite,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isPendingTwoTargetFrostbite && pendingFirstUnitId != null && activePendingCard != null) {
+                            CompactBannerActionChip(
+                                label = "Chỉ Đóng Băng 1",
+                                containerColor = Color(0xFF1F4B6E),
+                                contentColor = ParchmentWhite,
+                                borderColor = ArcaneCyan.copy(alpha = 0.7f),
+                                fontSize = chipTextSize,
+                                testTag = "confirm_single_target_button",
+                                onClick = { onConfirmSingleTarget(activePendingCard, pendingFirstUnitId) }
+                            )
+                        }
+                        if (activePendingSpec?.targetType == TargetType.UNIT_OR_NEXUS && activePendingCard != null) {
+                            if (activePendingSpec.targetSide == TargetSide.ALLY || activePendingSpec.targetSide == TargetSide.ANY) {
+                                CompactBannerActionChip(
+                                    label = "Nhà Chính Bạn",
+                                    containerColor = Color(0xFF15655C),
+                                    contentColor = ParchmentWhite,
+                                    borderColor = ArcaneCyan.copy(alpha = 0.65f),
+                                    fontSize = chipTextSize,
+                                    testTag = "target_player_nexus_button",
+                                    onClick = { onTargetPlayerNexus(activePendingCard) }
+                                )
+                            }
+                            if (activePendingSpec.targetSide == TargetSide.ENEMY || activePendingSpec.targetSide == TargetSide.ANY) {
+                                CompactBannerActionChip(
+                                    label = "Nhà Chính Địch",
+                                    containerColor = CrimsonNexus,
+                                    contentColor = ParchmentWhite,
+                                    borderColor = HextechGold.copy(alpha = 0.75f),
+                                    fontSize = chipTextSize,
+                                    testTag = "target_enemy_nexus_button",
+                                    onClick = { onTargetEnemyNexus(activePendingCard) }
+                                )
+                            }
+                        }
+                        CompactBannerActionChip(
+                            label = "Hủy",
+                            containerColor = Color(0xFF2B3E5A),
+                            contentColor = HextechGoldBright,
+                            borderColor = HextechGold.copy(alpha = 0.65f),
+                            fontSize = chipTextSize,
+                            testTag = "cancel_target_button",
+                            onClick = {
+                                if (activePendingCard != null) onCancelPendingTarget() else onCancelChallenger()
+                            }
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showManaBanner,
+                enter = fadeIn(tween(110)),
+                exit = fadeOut(tween(160))
+            ) {
+                if (dragOrTargetCard != null && dragOrTargetPreview != null) {
+                    CardManaPreviewBanner(
+                        cardName = dragOrTargetCard.template.name,
+                        preview = dragOrTargetPreview,
+                        descFontSize = descFontSize
+                    )
+                }
+            }
         }
     }
 
@@ -897,6 +894,36 @@ internal fun BoxScope.TargetingAndDragOverlays(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactBannerActionChip(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    borderColor: Color,
+    fontSize: TextUnit,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .testTag(testTag)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+        border = BorderStroke(0.9.dp, borderColor)
+    ) {
+        Text(
+            text = label,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        )
     }
 }
 
