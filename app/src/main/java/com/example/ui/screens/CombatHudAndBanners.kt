@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
+import com.example.engine.OraclePreviewResult
 import com.example.engine.PriorityHolder
 import com.example.model.CardEffectType
 import com.example.model.CardType
@@ -972,3 +974,94 @@ internal fun EnemyFannedCardBacks(
         }
     }
 }
+
+@Composable
+internal fun BoxScope.OraclePreviewTopBanner(
+    preview: OraclePreviewResult,
+    safeTop: Dp,
+    arenaStartPadding: Dp,
+    arenaEndPadding: Dp,
+    maxBannerWidth: Dp,
+    descFontSize: TextUnit,
+    onDismiss: () -> Unit
+) {
+    val accent = when {
+        preview.isPlayerVictory -> HextechGoldBright
+        preview.isPlayerDefeat -> CrimsonNexus
+        else -> ArcaneCyan
+    }
+    val statusTitle = when {
+        preview.isPlayerVictory -> "THẮNG TRẬN!"
+        preview.isPlayerDefeat -> "THUA TRẬN!"
+        else -> "Mắt Tiên Tri"
+    }
+    fun formatDelta(delta: Int): String = when {
+        delta > 0 -> " (+$delta)"
+        delta < 0 -> " ($delta)"
+        else -> ""
+    }
+    val summary = buildString {
+        append("Địch ${preview.projectedEnemyNexusHp}${formatDelta(preview.enemyNexusDelta)}")
+        append(" • Bạn ${preview.projectedPlayerNexusHp}${formatDelta(preview.playerNexusDelta)}")
+        if (preview.isApproximateDueToUnchosenBlocks) {
+            append(" • Chưa tính địch chặn")
+        }
+    }
+    val textSize = (descFontSize.value * 0.80f).coerceIn(9f, 11f).sp
+
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = safeTop + 6.dp, start = arenaStartPadding, end = arenaEndPadding)
+            .zIndex(68f)
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = maxBannerWidth)
+                .testTag("oracle_preview_banner")
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button, onClick = onDismiss),
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xF00B1B2E),
+            border = BorderStroke(1.3.dp, accent.copy(alpha = 0.92f)),
+            shadowElevation = 8.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = "Mắt Tiên Tri",
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = statusTitle,
+                    fontSize = textSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent,
+                    maxLines = 1
+                )
+                Text(
+                    text = summary,
+                    fontSize = textSize,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ParchmentWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = "Đóng",
+                    fontSize = (textSize.value * 0.92f).coerceAtLeast(8.5f).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = HextechGoldBright,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+

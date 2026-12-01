@@ -40,6 +40,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -485,6 +487,10 @@ fun ArenaBoardNexusOverlay(
     onEnemyNexusClick: () -> Unit,
     onPlayerNexusClick: () -> Unit,
     onPlayerNexusBoundsChanged: ((Rect) -> Unit)? = null,
+    oracleProjectedEnemyHp: Int? = null,
+    oracleEnemyDelta: Int? = null,
+    oracleProjectedPlayerHp: Int? = null,
+    oraclePlayerDelta: Int? = null,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -506,6 +512,8 @@ fun ArenaBoardNexusOverlay(
             maxHp = enemyMaxHp,
             isEnemy = true,
             hitDelta = enemyHitDelta,
+            oracleProjectedHp = oracleProjectedEnemyHp,
+            oracleDelta = oracleEnemyDelta,
             scaleDp = scaleDp,
             imgOffsetX = offsetX,
             imgOffsetY = offsetY,
@@ -520,6 +528,7 @@ fun ArenaBoardNexusOverlay(
             nexusImgWidth = 250f,
             nexusImgHeight = 108f,
             hpTestTag = "enemy_nexus_hp",
+            oracleTestTag = "oracle_enemy_nexus_preview",
             onBoundsChanged = onEnemyNexusBoundsChanged,
             onClick = onEnemyNexusClick
         )
@@ -530,6 +539,8 @@ fun ArenaBoardNexusOverlay(
             maxHp = playerMaxHp,
             isEnemy = false,
             hitDelta = playerHitDelta,
+            oracleProjectedHp = oracleProjectedPlayerHp,
+            oracleDelta = oraclePlayerDelta,
             scaleDp = scaleDp,
             imgOffsetX = offsetX,
             imgOffsetY = offsetY,
@@ -544,6 +555,7 @@ fun ArenaBoardNexusOverlay(
             nexusImgWidth = 250f,
             nexusImgHeight = 108f,
             hpTestTag = "player_nexus_hp",
+            oracleTestTag = "oracle_player_nexus_preview",
             onBoundsChanged = onPlayerNexusBoundsChanged,
             onClick = onPlayerNexusClick
         )
@@ -556,6 +568,8 @@ private fun ArenaSingleNexusOverlay(
     maxHp: Int,
     isEnemy: Boolean,
     hitDelta: Int,
+    oracleProjectedHp: Int?,
+    oracleDelta: Int?,
     scaleDp: Float,
     imgOffsetX: Dp,
     imgOffsetY: Dp,
@@ -570,6 +584,7 @@ private fun ArenaSingleNexusOverlay(
     nexusImgWidth: Float,
     nexusImgHeight: Float,
     hpTestTag: String,
+    oracleTestTag: String,
     onBoundsChanged: ((Rect) -> Unit)?,
     onClick: () -> Unit
 ) {
@@ -685,6 +700,116 @@ private fun ArenaSingleNexusOverlay(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
+        }
+        // Oracle's Eye Projected Nexus HP Pill (outside hpTestTag semantics so HP text tests stay clean)
+        if (oracleProjectedHp != null && oracleDelta != null) {
+            val isLethal = oracleProjectedHp <= 0
+            val badgeBg = when {
+                isLethal -> CrimsonNexus
+                oracleDelta < 0 -> Color(0xEE7F1D1D)
+                oracleDelta > 0 -> Color(0xEE065F46)
+                else -> Color(0xEE102A43)
+            }
+            val badgeBorder = when {
+                isLethal -> HextechGoldBright
+                oracleDelta < 0 -> Color(0xFFFCA5A5)
+                oracleDelta > 0 -> Color(0xFF6EE7B7)
+                else -> ArcaneCyan
+            }
+            val deltaLabel = when {
+                oracleDelta > 0 -> "+$oracleDelta"
+                else -> "$oracleDelta"
+            }
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 8.dp, y = 6.dp)
+                    .testTag(oracleTestTag),
+                shape = RoundedCornerShape(6.dp),
+                color = badgeBg,
+                border = BorderStroke(1.2.dp, badgeBorder),
+                shadowElevation = 4.dp
+            ) {
+                Text(
+                    text = if (isLethal) "→ 0 ($deltaLabel)" else "→ $oracleProjectedHp ($deltaLabel)",
+                    style = tabularStatStyle(
+                        fontSize = (hpFontSp.value * 0.72f).coerceIn(9.5f, 12.5f).sp,
+                        color = ParchmentWhite
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * LoR-style Oracle's Eye button placed on the left centerline above the history scroll button.
+ */
+@Composable
+fun OracleEyeButton(
+    size: Dp,
+    isAvailable: Boolean,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && isAvailable) 0.92f else 1f,
+        animationSpec = spring(),
+        label = "oracle_eye_scale"
+    )
+    val borderColor = when {
+        isActive -> HextechGoldBright
+        isAvailable -> ArcaneCyan
+        else -> Color(0xFF475569)
+    }
+    val bgBrush = when {
+        isActive -> Brush.verticalGradient(listOf(Color(0xFF0E7490), Color(0xFF0A3A52)))
+        isAvailable -> Brush.verticalGradient(listOf(Color(0xFF173B61), Color(0xFF0D213A)))
+        else -> Brush.verticalGradient(listOf(Color(0xFF1B2433), Color(0xFF101622)))
+    }
+
+    Surface(
+        modifier = modifier
+            .size(maxOf(40.dp, size))
+            .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .alpha(if (isAvailable) 1f else 0.48f)
+            .testTag("oracle_eye_button")
+            .clickable(
+                enabled = isAvailable,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = CircleShape,
+        color = Color(0xFF0D213A),
+        border = BorderStroke(if (isActive) 2.4.dp else 1.8.dp, borderColor),
+        shadowElevation = if (isAvailable) 6.dp else 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(bgBrush),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isActive) Icons.Filled.Visibility else Icons.Outlined.Visibility,
+                contentDescription = if (isActive) "Đóng Mắt Tiên Tri" else "Mắt Tiên Tri — Xem Trước Kết Quả",
+                tint = when {
+                    isActive -> HextechGoldBright
+                    isAvailable -> ArcaneCyan
+                    else -> Color(0xFF64748B)
+                },
+                modifier = Modifier.size(size * 0.56f)
+            )
         }
     }
 }

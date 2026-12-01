@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.engine.OracleUnitOutcome
 import com.example.model.CardCatalog
 import com.example.model.CardTemplate
 import com.example.model.CardType
@@ -1311,6 +1312,7 @@ fun UnitToken(
     isValidBlockCandidate: Boolean = false,
     isDragging: Boolean = false,
     isCombatExpanded: Boolean = false,
+    oracleOutcome: OracleUnitOutcome? = null,
     tileWidth: Dp = 102.dp,
     tileHeight: Dp = 126.dp,
     statFontSize: TextUnit = 14.sp,
@@ -1776,6 +1778,56 @@ fun UnitToken(
                     softWrap = false,
                     style = statNumericStyle((statFontSize.value * 0.78f).coerceAtLeast(9f).sp, BgDeep),
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (oracleOutcome != null && (oracleOutcome.willDie || oracleOutcome.healthDelta != 0)) {
+            if (oracleOutcome.willDie) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 6.dp, bottom = if (hasBottomBar) 5.dp else 2.dp, start = 1.dp, end = 1.dp)
+                        .clip(RoundedCornerShape(cardRadius))
+                        .background(Color(0x66450A0A))
+                )
+            }
+            val isHeal = !oracleOutcome.willDie && oracleOutcome.healthDelta > 0
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .testTag(
+                        if (oracleOutcome.willDie) {
+                            "oracle_unit_die_${unit.instanceId}"
+                        } else {
+                            "oracle_unit_hp_${unit.instanceId}"
+                        }
+                    ),
+                shape = RoundedCornerShape(6.dp),
+                color = when {
+                    oracleOutcome.willDie -> Color(0xEB991B1B)
+                    isHeal -> Color(0xEB065F46)
+                    else -> Color(0xEB78350F)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        oracleOutcome.willDie -> Color(0xFFFCA5A5)
+                        isHeal -> Color(0xFF6EE7B7)
+                        else -> AccentGold
+                    }
+                ),
+                shadowElevation = 4.dp
+            ) {
+                Text(
+                    text = if (oracleOutcome.willDie) "CHẾT" else "→ ${oracleOutcome.projectedHealth}",
+                    maxLines = 1,
+                    softWrap = false,
+                    style = statNumericStyle(
+                        fontSize = (statFontSize.value * 0.72f).coerceIn(8.5f, 11.5f).sp,
+                        color = Color.White
+                    ),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
                 )
             }
         }

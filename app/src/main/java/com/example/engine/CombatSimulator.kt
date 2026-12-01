@@ -70,14 +70,33 @@ object CombatSimulator {
         var bonus = 0.0
         if (unit.template.isChampion) {
             bonus += 4.0
+            if (unit.template.id == "card_fiora") {
+                bonus += when {
+                    unit.killCount >= 3 -> 24.0
+                    unit.killCount == 2 -> 10.0
+                    unit.killCount == 1 -> 4.0
+                    else -> 1.5
+                }
+            }
+            if (unit.template.id == "card_tahm_kench" && unit.capturedUnits.isNotEmpty()) {
+                bonus += unit.capturedUnits.size * 2.5
+            }
             if (!unit.isLeveledUp) {
                 val nearLevel = unit.levelProgress > 0 ||
                     (unit.template.id == "card_anivia" && ((state?.playerMaxMana ?: 0) >= 8 || state?.isEnlightened == true)) ||
                     (unit.template.id == "card_lux" && unit.levelProgress >= 3) ||
                     (unit.template.id == "card_yasuo" && (state?.enemiesStunnedCount ?: 0) >= 2) ||
-                    (unit.template.id == "card_ashe" && (state?.enemiesFrostbittenCount ?: 0) >= 2)
+                    (unit.template.id == "card_ashe" && (state?.enemiesFrostbittenCount ?: 0) >= 2) ||
+                    (unit.template.id == "card_nasus" && unit.effectivePower >= 8)
                 if (nearLevel) bonus += 2.5
+                if ((unit.template.id == "card_lux" && unit.levelProgress >= 4) ||
+                    (unit.template.id == "card_viego" && unit.levelProgress >= 12)
+                ) {
+                    bonus += 3.0
+                }
             }
+        } else if (unit.capturedUnits.isNotEmpty()) {
+            bonus += unit.capturedUnits.size * 2.0
         }
         // Đơn vị dạng Trứng hồi sinh / hiệu ứng đầu vòng / tạo bài liên tục
         if (unit.template.id == "card_eggnivia") {

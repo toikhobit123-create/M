@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
+import com.example.engine.OraclePreviewResult
 import com.example.engine.PriorityHolder
 import com.example.engine.SpellStackEntry
 import com.example.model.CardCatalog
@@ -128,6 +129,7 @@ fun BattleBoard(
     highlightedTargetEnemyIds: Set<String> = emptySet(),
     highlightedTargetAllyIds: Set<String> = emptySet(),
     preselectedTargetIds: Set<String> = emptySet(),
+    oraclePreview: OraclePreviewResult? = null,
     onPlayerBenchBoundsChanged: (Rect) -> Unit = {},
     onSharedBattlefieldBoundsChanged: (Rect) -> Unit = {},
     onEnemyAttackerBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
@@ -230,6 +232,7 @@ fun BattleBoard(
                 draggingUnitId = null,
                 highlightedTargetIds = highlightedTargetEnemyIds,
                 preselectedTargetIds = preselectedTargetIds,
+                oracleOutcomes = oraclePreview?.enemyUnitOutcomes ?: emptyMap(),
                 zoneTestTag = "enemy_bench_zone",
                 modifier = Modifier
                     .fillMaxWidth()
@@ -260,6 +263,7 @@ fun BattleBoard(
                 highlightedTargetEnemyIds = highlightedTargetEnemyIds,
                 highlightedTargetAllyIds = highlightedTargetAllyIds,
                 preselectedTargetIds = preselectedTargetIds,
+                oraclePreview = oraclePreview,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(fieldWeight),
@@ -291,6 +295,7 @@ fun BattleBoard(
                 draggingUnitId = draggingBenchUnitId,
                 highlightedTargetIds = highlightedTargetAllyIds,
                 preselectedTargetIds = preselectedTargetIds,
+                oracleOutcomes = oraclePreview?.playerUnitOutcomes ?: emptyMap(),
                 zoneTestTag = "player_bench_zone",
                 modifier = Modifier
                     .fillMaxWidth()
@@ -321,6 +326,7 @@ private fun SeamlessBenchZone(
     draggingUnitId: String?,
     highlightedTargetIds: Set<String>,
     preselectedTargetIds: Set<String> = emptySet(),
+    oracleOutcomes: Map<String, com.example.engine.OracleUnitOutcome> = emptyMap(),
     zoneTestTag: String,
     modifier: Modifier = Modifier,
     onUnitBoundsChanged: (String, Rect) -> Unit,
@@ -456,6 +462,7 @@ private fun SeamlessBenchZone(
                             isTargetLocked = preselectedTargetIds.contains(unit.instanceId),
                             isValidBlockCandidate = targetEnemy != null && unit.canBlockAttacker(targetEnemy),
                             isDragging = draggingUnitId == unit.instanceId,
+                            oracleOutcome = oracleOutcomes[unit.instanceId],
                             tileWidth = tileWidth,
                             tileHeight = tileHeight,
                             statFontSize = statFontSize,
@@ -489,6 +496,7 @@ private fun SeamlessIceBattlefieldZone(
     highlightedTargetEnemyIds: Set<String>,
     highlightedTargetAllyIds: Set<String>,
     preselectedTargetIds: Set<String> = emptySet(),
+    oraclePreview: OraclePreviewResult? = null,
     modifier: Modifier = Modifier,
     onBoundsChanged: (Rect) -> Unit,
     onEnemyAttackerBoundsChanged: (String, Rect) -> Unit,
@@ -608,6 +616,7 @@ private fun SeamlessIceBattlefieldZone(
                                             isSelected = highlightedTargetEnemyIds.contains(aiBlocker.instanceId),
                                             isTargetLocked = preselectedTargetIds.contains(aiBlocker.instanceId),
                                             isCombatExpanded = true,
+                                            oracleOutcome = oraclePreview?.enemyUnitOutcomes?.get(aiBlocker.instanceId),
                                             tileWidth = laneCombatWidth,
                                             tileHeight = laneCombatHeight,
                                             statFontSize = (statFontSize.value * 0.90f).coerceAtLeast(10f).sp,
@@ -748,6 +757,7 @@ private fun SeamlessIceBattlefieldZone(
                                         isTargetLocked = preselectedTargetIds.contains(atk.instanceId),
                                         isDragging = draggingUnitId == atk.instanceId,
                                         isCombatExpanded = true,
+                                        oracleOutcome = oraclePreview?.playerUnitOutcomes?.get(atk.instanceId),
                                         tileWidth = laneCombatWidth,
                                         tileHeight = laneCombatHeight,
                                         statFontSize = (statFontSize.value * 0.94f).coerceAtLeast(10.5f).sp,
@@ -875,6 +885,7 @@ private fun SeamlessIceBattlefieldZone(
                                         isSelected = isTargeted || canDraggedBlockThis || highlightedTargetEnemyIds.contains(enemyAtk.instanceId),
                                         isTargetLocked = preselectedTargetIds.contains(enemyAtk.instanceId),
                                         isCombatExpanded = true,
+                                        oracleOutcome = oraclePreview?.enemyUnitOutcomes?.get(enemyAtk.instanceId),
                                         tileWidth = laneCombatWidth,
                                         tileHeight = laneCombatHeight,
                                         statFontSize = (statFontSize.value * 0.90f).coerceAtLeast(10f).sp,
@@ -951,6 +962,7 @@ private fun SeamlessIceBattlefieldZone(
                                                 highlightedTargetAllyIds.contains(blocker.instanceId),
                                             isDragging = draggingUnitId == blocker.instanceId,
                                             isCombatExpanded = true,
+                                            oracleOutcome = oraclePreview?.playerUnitOutcomes?.get(blocker.instanceId),
                                             tileWidth = laneCombatWidth,
                                             tileHeight = laneCombatHeight,
                                             statFontSize = (statFontSize.value * 0.90f).coerceAtLeast(10f).sp,

@@ -4,6 +4,7 @@ import com.example.engine.CombatEngine
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
 import com.example.engine.EnemyAIController
+import com.example.engine.OracleEyeSimulator
 import com.example.engine.PriorityHolder
 import com.example.engine.SpellStackEntry
 import com.example.model.AdventureCatalog
@@ -1646,5 +1647,140 @@ class CombatRulesAndKeywordsUnitTest {
         // Blank descriptions in JSON cleanly retain non-empty fallback tooltip copy
         assertEquals("Biển Sâu", Keyword.DEEP.displayName)
         assertTrue(Keyword.DEEP.description.isNotBlank())
+    }
+
+    @Test
+    fun `oracle eye simulates combat and spell stack outcomes accurately without mutating state`() {
+        // 1. Idle state -> unavailable
+        val idle = testBaseState()
+        assertFalse(OracleEyeSimulator.canUseOracleEye(idle))
+        assertNull(OracleEyeSimulator.simulate(idle))
+
+        // 2. Combat preview with Overwhelm + Lifesteal vs blocker and an unblocked lethal attacker
+        val owLsAtk = UnitOnBoard(
+            "p_owls",
+            CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = true,
+            power = 6,
+            health = 5,
+            maxHealth = 5,
+            keywords = setOf(Keyword.OVERWHELM, Keyword.LIFESTEAL)
+        )
+        val enemyBlk = UnitOnBoard(
+            "e_blk",
+            CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = false,
+            power = 2,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val combatState = testBaseState(
+            playerBoard = listOf(owLsAtk),
+            enemyBoard = listOf(enemyBlk),
+            phase = CombatPhase.COMBAT_DECLARE_BLOCK_PHASE,
+            priorityHolder = PriorityHolder.PLAYER,
+            playerInitiatedCombat = true,
+            blockCommitted = true,
+            attackingUnitIds = listOf("p_owls"),
+            blockPairings = mapOf("p_owls" to "e_blk")
+        ).copy(playerNexusHp = 20, playerMaxHp = 30, enemyNexusHp = 4, enemyMaxHp = 20)
+
+        assertTrue(OracleEyeSimulator.canUseOracleEye(combatState))
+        val combatPreview = OracleEyeSimulator.simulate(combatState)!!
+        // 6 Overwhelm vs 2 HP blocker => 2 dmg to blocker + 4 Overwhelm to Nexus (4 -> 0 HP victory), Lifesteal heals 6 (20 -> 26 HP)
+        assertEquals(0, combatPreview.projectedEnemyNexusHp)
+        assertEquals(-4, combatPreview.enemyNexusDelta)
+        assertEquals(26, combatPreview.projectedPlayerNexusHp)
+        assertEquals(6, combatPreview.playerNexusDelta)
+        assertTrue(combatPreview.isPlayerVictory)
+        assertFalse(combatPreview.isPlayerDefeat)
+        assertTrue(combatPreview.enemyUnitOutcomes["e_blk"]!!.willDie)
+        assertFalse(combatPreview.playerUnitOutcomes["p_owls"]!!.willDie)
+        assertEquals(3, combatPreview.playerUnitOutcomes["p_owls"]!!.projectedHealth)
+
+        // 3. Spell stack preview
+        val targetUnit = UnitOnBoard("e_t", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 3, health = 2, maxHealth = 2, keywords = emptySet())
+        val stackState = testBaseState(
+            enemyBoard = listOf(targetUnit),
+            spellStack = listOf(
+                SpellStackEntry("s1", sourceIsPlayer = true, card = CardCatalog.getCard("card_mystic_shot"), targetUnitId = "e_t")
+            ),
+            phase = CombatPhase.SPELL_STACK_PHASE
+        )
+        assertTrue(OracleEyeSimulator.canUseOracleEye(stackState))
+        val stackPreview = OracleEyeSimulator.simulate(stackState)!!
+        assertTrue(stackPreview.enemyUnitOutcomes["e_t"]!!.willDie)
+        assertEquals(2, stackState.enemyBoard.single().health) // Original state untouched
+    }
+
+    @Test
+    fun `smarter AI avoids feeding Fiora 4th kill wastes no doomed barrier uses ephemeral blockers and punishes empty board`() {
+        // 1. Anti-Fiora: Fiora (3|3, 3 kills) attacks with non-lethal damage (AI has 15 HP). AI has 1|1 chump blocker -> must NOT feed Fiora!
+        val fiora = UnitOnBoard(
+            "p_fiora",
+            CardCatalog.getCard("card_fiora"),
+            ownerIsPlayer = true,
+            power = 3,
+            health = 3,
+            maxHealth = 3,
+            keywords = setOf(Keyword.CHALLENGER),
+            levelProgress = 3
+        )
+        val chump = UnitOnBoard("e_chump", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 1, health = 1, maxHealth = 1, keywords = emptySet())
+        val fioraAtkState = testBaseState(
+            playerBoard = listOf(fiora),
+            enemyBoard = listOf(chump),
+            phase = CombatPhase.COMBAT_DECLARE_BLOCK_PHASE,
+            priorityHolder = PriorityHolder.ENEMY,
+            playerInitiatedCombat = true,
+            attackingUnitIds = listOf("p_fiora")
+        ).copy(enemyNexusHp = 15)
+        val afterFioraBlock = EnemyAIController.executeTurn(fioraAtkState)
+        assertTrue("AI should not feed 1/1 chump to 3-kill Fiora", afterFioraBlock.blockPairings.isEmpty())
+
+        // 2. Ephemeral blocker value: AI uses 2|1 Ephemeral unit to block a 3|4 attacker to save 3 Nexus HP
+        val playerAtk = UnitOnBoard("p_atk", CardCatalog.getCard("card_cithria"), ownerIsPlayer = true, power = 3, health = 4, maxHealth = 4, keywords = emptySet())
+        val ephBlk = UnitOnBoard("e_eph", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 2, health = 1, maxHealth = 1, keywords = setOf(Keyword.EPHEMERAL))
+        val ephBlockState = testBaseState(
+            playerBoard = listOf(playerAtk),
+            enemyBoard = listOf(ephBlk),
+            phase = CombatPhase.COMBAT_DECLARE_BLOCK_PHASE,
+            priorityHolder = PriorityHolder.ENEMY,
+            playerInitiatedCombat = true,
+            attackingUnitIds = listOf("p_atk")
+        ).copy(enemyNexusHp = 18)
+        val afterEphBlock = EnemyAIController.executeTurn(ephBlockState)
+        assertEquals("e_eph", afterEphBlock.blockPairings["p_atk"])
+
+        // 3. Barrier survival check: AI does NOT waste Prismatic Barrier when two spells on stack still kill the unit
+        val doomedAiUnit = UnitOnBoard("e_doomed", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 3, health = 2, maxHealth = 2, keywords = emptySet())
+        val doubleStackState = testBaseState(
+            enemyBoard = listOf(doomedAiUnit),
+            enemyHand = listOf(CardCatalog.getCard("card_prismatic_barrier")),
+            spellStack = listOf(
+                SpellStackEntry("s_bot", sourceIsPlayer = true, card = CardCatalog.getCard("card_mystic_shot"), targetUnitId = "e_doomed"),
+                SpellStackEntry("s_top", sourceIsPlayer = true, card = CardCatalog.getCard("card_mystic_shot"), targetUnitId = "e_doomed")
+            ),
+            phase = CombatPhase.SPELL_STACK_PHASE,
+            priorityHolder = PriorityHolder.ENEMY
+        )
+        val afterStackAi = EnemyAIController.executeTurn(doubleStackState)
+        assertFalse("AI should not waste Barrier when unit still dies on stack", afterStackAi.enemyBoard.singleOrNull()?.hasBarrier == true)
+
+        // 4. Empty-board open attack punish: player has empty board and 14 HP; AI has two 4|4 units -> open attacks immediately instead of developing
+        val aiA = UnitOnBoard("e_a", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
+        val aiB = UnitOnBoard("e_b", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
+        val punishState = testBaseState(
+            playerBoard = emptyList(),
+            enemyBoard = listOf(aiA, aiB),
+            enemyHand = listOf(CardCatalog.getCard("card_cithria")),
+            playerHasAttackToken = false,
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.ENEMY
+        ).copy(playerNexusHp = 14, enemyHasAttackToken = true)
+        val afterPunish = EnemyAIController.executeTurn(punishState)
+        assertEquals(CombatPhase.COMBAT_DECLARE_BLOCK_PHASE, afterPunish.phase)
+        assertEquals(setOf("e_a", "e_b"), afterPunish.attackingUnitIds.toSet())
     }
 }

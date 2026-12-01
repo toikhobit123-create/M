@@ -85,6 +85,7 @@ import androidx.compose.ui.zIndex
 import com.example.engine.CombatEngine
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
+import com.example.engine.OracleEyeSimulator
 import com.example.engine.PriorityHolder
 import com.example.engine.SpellStackEntry
 import com.example.model.CardCatalog
@@ -106,6 +107,7 @@ import com.example.ui.components.FilmGrainOverlay
 import com.example.ui.components.FreljordBattlefieldBackground
 import com.example.ui.components.HandCardView
 import com.example.ui.components.ManaConversionVisual
+import com.example.ui.components.OracleEyeButton
 import com.example.ui.components.PlayerHandOverlay
 import com.example.ui.components.RightManaActionDial
 import com.example.ui.components.SpellSkillEffectOverlay
@@ -167,6 +169,22 @@ fun CombatScreen(
     var activeEmote by remember { mutableStateOf<CombatEmoteOption?>(null) }
     var showForfeitConfirm by remember { mutableStateOf(false) }
     var showManaDetailDialog by remember { mutableStateOf(false) }
+    var isOraclePreviewActive by remember { mutableStateOf(false) }
+    val canUseOracle = remember(combat) { OracleEyeSimulator.canUseOracleEye(combat) }
+    LaunchedEffect(
+        canUseOracle,
+        combat.phase,
+        combat.priorityHolder,
+        combat.round,
+        combat.attackingUnitIds,
+        combat.blockPairings,
+        combat.spellStack
+    ) {
+        isOraclePreviewActive = false
+    }
+    val activeOraclePreview = remember(combat, isOraclePreviewActive) {
+        if (isOraclePreviewActive && canUseOracle) OracleEyeSimulator.simulate(combat) else null
+    }
 
     var pendingTargetCard by remember { mutableStateOf<HandCardInstance?>(null) }
     var pendingFirstUnitId by remember { mutableStateOf<String?>(null) }
@@ -1349,6 +1367,7 @@ fun CombatScreen(
                 descFontSizeOverride = descFontSize,
                 highlightedTargetEnemyIds = highlightedTargetEnemyIds,
                 highlightedTargetAllyIds = highlightedTargetAllyIds,
+                oraclePreview = activeOraclePreview,
                 preselectedTargetIds = remember(activePendingCard, pendingFirstUnitId) {
                     pendingFirstUnitId?.takeIf { activePendingCard != null }?.let { setOf(it) } ?: emptySet()
                 },
@@ -1407,6 +1426,10 @@ fun CombatScreen(
             playerHp = combat.playerNexusHp,
             playerMaxHp = combat.playerMaxHp,
             playerHitDelta = playerNexusDelta,
+            oracleProjectedEnemyHp = activeOraclePreview?.projectedEnemyNexusHp,
+            oracleEnemyDelta = activeOraclePreview?.enemyNexusDelta,
+            oracleProjectedPlayerHp = activeOraclePreview?.projectedPlayerNexusHp,
+            oraclePlayerDelta = activeOraclePreview?.playerNexusDelta,
             onEnemyNexusBoundsChanged = { enemyNexusBounds = it },
             onPlayerNexusBoundsChanged = { playerNexusBounds = it },
             onEnemyNexusClick = {
@@ -1442,15 +1465,30 @@ fun CombatScreen(
                 .zIndex(21f)
         )
 
-        // Square Carved-Gold Scroll Log Button directly on left end of golden centerline
-        CenterlineScrollButton(
-            size = vh(10.5f).coerceIn(38.dp, 48.dp),
-            onClick = { showLogDialog = true },
+        // Oracle's Eye + Square Carved-Gold Scroll Log Button stacked on left end of golden centerline
+        Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = safeStart + vw(1.2f))
-                .zIndex(22f)
-        )
+                .padding(start = safeStart + vw(1.0f))
+                .zIndex(22f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OracleEyeButton(
+                size = vh(9.0f).coerceIn(36.dp, 44.dp),
+                isAvailable = canUseOracle,
+                isActive = isOraclePreviewActive && canUseOracle,
+                onClick = {
+                    if (canUseOracle) {
+                        isOraclePreviewActive = !isOraclePreviewActive
+                    }
+                }
+            )
+            CenterlineScrollButton(
+                size = vh(10.0f).coerceIn(38.dp, 46.dp),
+                onClick = { showLogDialog = true }
+            )
+        }
 
         // LAYER 6: Bottom-Left Player Nameplate + PoC Powers + Emote + Stacked Deck Pile + Graveyard
         PlayerBottomLeftHudBar(
@@ -1496,6 +1534,18 @@ fun CombatScreen(
 
         // LAYER 7B: Center-Screen Turn & Combat Phase Banner (Tới lượt bạn / Tới lượt đối thủ / Tấn công / Phòng thủ)
         CenterTurnPhaseBannerOverlay(combat = combat)
+
+        activeOraclePreview?.let { oracleResult ->
+            OraclePreviewTopBanner(
+                preview = oracleResult,
+                safeTop = safeTop,
+                arenaStartPadding = safeStart + vw(16.5f),
+                arenaEndPadding = boardEndPadding,
+                maxBannerWidth = ((maxWidth - safeStart - vw(16.5f) - boardEndPadding) * 0.85f).coerceIn(220.dp, 420.dp),
+                descFontSize = descFontSize,
+                onDismiss = { isOraclePreviewActive = false }
+            )
+        }
 
         // LAYER 8: Two-State Player Hand Overlay (Collapsed BottomEnd stack <-> Expanded BottomCenter fan)
         val isPlayerTurnForHand = combat.priorityHolder == PriorityHolder.PLAYER && combat.phase != CombatPhase.GAME_OVER

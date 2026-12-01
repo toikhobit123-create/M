@@ -265,7 +265,9 @@ object EnemyAIController {
                     val barrierTarget = threatenedHighValueUnit
                         ?: findThreatenedAiUnit(state, maxOf(4.5, spell.cost * 1.5))
                     val target = barrierTarget?.takeIf {
-                        !it.hasBarrier && spell.cost <= CombatSimulator.threatScore(it, state) * 0.8
+                        !it.hasBarrier &&
+                            spell.cost <= CombatSimulator.threatScore(it, state) * 0.8 &&
+                            doesBarrierSaveAiUnit(it, state)
                     }
                     if (target != null) {
                         chosenTargetId = target.instanceId
@@ -274,7 +276,9 @@ object EnemyAIController {
                 }
                 CardEffectType.RALLY_AND_SHIELD -> {
                     val target = threatenedHighValueUnit?.takeIf {
-                        !it.hasBarrier && spell.cost <= CombatSimulator.threatScore(it, state) * 0.8
+                        !it.hasBarrier &&
+                            spell.cost <= CombatSimulator.threatScore(it, state) * 0.8 &&
+                            doesBarrierSaveAiUnit(it, state)
                     }
                     if (target != null) {
                         chosenTargetId = target.instanceId
@@ -288,7 +292,11 @@ object EnemyAIController {
                     val isStun = spell.effectType == CardEffectType.STUN_TARGET
                     val isTwoTarget = spell.effectType == CardEffectType.FROSTBITE_TWO ||
                         spell.effectType == CardEffectType.ANIVIA_CHAMPION_SPELL
-                    val lethalAttackers = playerAttackers.filter { !it.isStunned && (isStun || !it.isFrostbitten) }
+                    val lethalAttackers = playerAttackers.filter {
+                        !it.isStunned &&
+                            !isUnitAlreadyDyingOnStack(it, state) &&
+                            (isStun || (!it.isFrostbitten && !it.keywords.contains(Keyword.FORMIDABLE) && it.effectivePower > 0))
+                    }
                     val candidate = if (isPlayerThreateningLethal && lethalAttackers.isNotEmpty()) {
                         lethalAttackers.maxByOrNull { CombatSimulator.simulatePair(it, null, state.spellStack, state).damageToDefenderNexus }
                     } else if (threatenedHighValueUnit != null) {
@@ -296,7 +304,11 @@ object EnemyAIController {
                         val combatAttackerId = state.blockPairings.entries
                             .firstOrNull { it.value == threatenedHighValueUnit.instanceId }?.key
                         state.playerBoard.find { it.instanceId == combatAttackerId }
-                            ?.takeIf { !it.isStunned && (isStun || !it.isFrostbitten) }
+                            ?.takeIf {
+                                !it.isStunned &&
+                                    !isUnitAlreadyDyingOnStack(it, state) &&
+                                    (isStun || (!it.isFrostbitten && !it.keywords.contains(Keyword.FORMIDABLE) && it.effectivePower > 0))
+                            }
                     } else if (lethalAttackers.isNotEmpty()) {
                         lethalAttackers.maxByOrNull { CombatSimulator.threatScore(it, state) }
                     } else if (isInCombat && !state.playerInitiatedCombat) {
@@ -304,7 +316,11 @@ object EnemyAIController {
                         val blockerTargets = state.blockPairings.values
                             .mapNotNull { id -> state.playerBoard.find { it.instanceId == id } }
                         (blockerTargets.ifEmpty { state.playerBoard })
-                            .filter { !it.isStunned && (isStun || !it.isFrostbitten) }
+                            .filter {
+                                !it.isStunned &&
+                                    !isUnitAlreadyDyingOnStack(it, state) &&
+                                    (isStun || (!it.isFrostbitten && !it.keywords.contains(Keyword.FORMIDABLE) && it.effectivePower > 0))
+                            }
                             .maxByOrNull { CombatSimulator.threatScore(it, state) }
                     } else null
 
@@ -312,7 +328,12 @@ object EnemyAIController {
                         chosenTargetId = if (isTwoTarget) {
                             val secondPool = (lethalAttackers + state.playerBoard)
                                 .distinctBy { it.instanceId }
-                                .filter { it.instanceId != candidate.instanceId && !it.isStunned && !it.isFrostbitten }
+                                .filter {
+                                    it.instanceId != candidate.instanceId &&
+                                        !it.isStunned &&
+                                        !it.isFrostbitten &&
+                                        !isUnitAlreadyDyingOnStack(it, state)
+                                }
                                 .maxByOrNull { CombatSimulator.threatScore(it, state) }
                             listOfNotNull(candidate.instanceId, secondPool?.instanceId).joinToString("|")
                         } else {
@@ -325,10 +346,10 @@ object EnemyAIController {
                 CardEffectType.DRAIN -> {
                     val effDmg = CombatEngine.calculateFinalDamage(spell.effectValue, spell, state, sourceIsPlayer = false)
                     val killableAttacker = playerAttackers
-                        .filter { !it.hasBarrier && !it.hasSpellShield && it.health <= effDmg }
+                        .filter { !it.hasBarrier && !it.hasSpellShield && it.health <= effDmg && !isUnitAlreadyDyingOnStack(it, state) }
                         .maxByOrNull { CombatSimulator.threatScore(it, state) }
                     val highValueKill = state.playerBoard
-                        .filter { !it.hasBarrier && !it.hasSpellShield && it.health <= effDmg }
+                        .filter { !it.hasBarrier && !it.hasSpellShield && it.health <= effDmg && !isUnitAlreadyDyingOnStack(it, state) }
                         .filter { CombatSimulator.threatScore(it, state) >= spell.cost * 1.2 || isPlayerThreateningLethal }
                         .maxByOrNull { CombatSimulator.threatScore(it, state) }
 
@@ -346,7 +367,12 @@ object EnemyAIController {
                     val effDmg = CombatEngine.calculateFinalDamage(spell.effectValue, spell, state, sourceIsPlayer = false)
                     val targetEnemy = (playerAttackers + state.playerBoard)
                         .distinctBy { it.instanceId }
-                        .filter { it.template.type != CardType.LANDMARK && !it.hasSpellShield && (it.health <= effDmg || isPlayerThreateningLethal) }
+                        .filter {
+                            it.template.type != CardType.LANDMARK &&
+                                !it.hasSpellShield &&
+                                !isUnitAlreadyDyingOnStack(it, state) &&
+                                (it.health <= effDmg || isPlayerThreateningLethal)
+                        }
                         .maxByOrNull { CombatSimulator.threatScore(it, state) }
                     if (sacrificeAlly != null && targetEnemy != null &&
                         (CombatSimulator.threatScore(targetEnemy, state) > CombatSimulator.threatScore(sacrificeAlly, state) || isPlayerThreateningLethal)
@@ -360,6 +386,7 @@ object EnemyAIController {
                         state.playerBoard.firstOrNull { p ->
                             val pThreat = CombatSimulator.threatScore(p, state)
                             !p.hasSpellShield &&
+                                !isUnitAlreadyDyingOnStack(p, state) &&
                                 e.strikePower >= p.health &&
                                 e.health > p.strikePower &&
                                 (isPlayerThreateningLethal || pThreat >= spell.cost * 1.2)
@@ -372,7 +399,11 @@ object EnemyAIController {
                 }
                 CardEffectType.RIPOSTE_BUFF -> {
                     val target = (threatenedHighValueUnit ?: findThreatenedAiUnit(state, maxOf(3.5, spell.cost * 1.1)))
-                        ?.takeIf { it.template.type != CardType.LANDMARK && !it.hasBarrier }
+                        ?.takeIf {
+                            it.template.type != CardType.LANDMARK &&
+                                !it.hasBarrier &&
+                                doesBarrierSaveAiUnit(it, state)
+                        }
                     if (target != null) {
                         chosenTargetId = target.instanceId
                         true
@@ -433,7 +464,7 @@ object EnemyAIController {
 
     // Case B: Pha Hành động tự do (IDLE_ACTION / MAIN_ACTION_PHASE) - Mục 2.3.A
     private fun handleMainActionPhase(state: CombatState, logs: MutableList<String>): CombatState {
-        // Bước 1 – Kiểm tra Đòn Kết Liễu (Lethal Check -> Open Attack ngay lập tức)
+        // Bước 1 – Kiểm tra Đòn Kết Liễu & Trừng Phạt Sân Trống (Lethal / Punish Open Attack)
         if (state.enemyHasAttackToken) {
             val allAttackers = state.enemyBoard.filter { it.canAttack }.take(6)
             if (allAttackers.isNotEmpty()) {
@@ -445,6 +476,14 @@ object EnemyAIController {
                 )
                 if (optimalDmg >= state.playerNexusHp) {
                     logs.add("AI phát hiện đòn kết liễu ($optimalDmg sát thương) — Tấn công phủ đầu ngay!")
+                    return launchEnemyAttack(state, allAttackers.map { it.instanceId }, logs)
+                }
+                if (state.playerBoard.isEmpty() &&
+                    allAttackers.size >= 2 &&
+                    optimalDmg >= 8 &&
+                    optimalDmg * 2 >= state.playerNexusHp
+                ) {
+                    logs.add("AI tận dụng sân trống tung đòn tấn công phủ đầu ($optimalDmg sát thương)!")
                     return launchEnemyAttack(state, allAttackers.map { it.instanceId }, logs)
                 }
             }
@@ -817,6 +856,9 @@ object EnemyAIController {
 
         val unblockedAttackers = attackers.filter { !pairings.containsKey(it.instanceId) }.toMutableList()
 
+        fun wouldFeedFiora(atk: UnitOnBoard, sim: PairSimulationResult): Boolean =
+            atk.template.id == "card_fiora" && !atk.isSilenced && sim.blockerDies && !sim.attackerDies
+
         // Tầng 1 (Favorable Trade): blocker sống sót và tiêu diệt được kẻ tấn công (có tính trước spellStack)
         val tier1Candidates = mutableListOf<Triple<UnitOnBoard, UnitOnBoard, Double>>()
         for (atk in unblockedAttackers) {
@@ -837,15 +879,17 @@ object EnemyAIController {
             }
         }
 
-        // Tầng 2 (Value Trade): blocker có ThreatScore thấp hơn để đổi mạng tiêu diệt kẻ công ThreatScore cao hơn
+        // Tầng 2 (Value Trade): blocker có ThreatScore thấp hơn (hoặc Phù Du) đổi mạng tiêu diệt kẻ công
         val tier2Candidates = mutableListOf<Triple<UnitOnBoard, UnitOnBoard, Double>>()
         for (atk in unblockedAttackers) {
             val atkScore = CombatSimulator.threatScore(atk, state)
             for (blk in legalBlockersFor(atk)) {
                 val sim = CombatSimulator.simulatePair(atk, blk, state.spellStack, state)
-                val blkScore = CombatSimulator.threatScore(blk, state)
-                if (!sim.blockerDiedOnStack && sim.attackerDies && atkScore > blkScore) {
-                    tier2Candidates += Triple(atk, blk, (atkScore - blkScore) * 100.0 - blkScore)
+                if (wouldFeedFiora(atk, sim)) continue
+                val isEphemeralBlk = !blk.isSilenced && blk.keywords.contains(Keyword.EPHEMERAL)
+                val effectiveBlkCost = if (isEphemeralBlk) 0.5 else CombatSimulator.threatScore(blk, state)
+                if (!sim.blockerDiedOnStack && sim.attackerDies && atkScore > effectiveBlkCost) {
+                    tier2Candidates += Triple(atk, blk, (atkScore - effectiveBlkCost) * 100.0 - effectiveBlkCost)
                 }
             }
         }
@@ -857,7 +901,7 @@ object EnemyAIController {
             }
         }
 
-        // Tầng 3 (Chump Block): nếu sát thương còn lại đưa HP Nhà Chính AI <= 0 hoặc <= 4 HP (ngưỡng an toàn)
+        // Tầng 2.5 (Smart Mitigation): Tận dụng quân Phù Du sắp hết vòng, chặn Hút Máu & tránh mất quá nhiều máu
         var currentIncoming = CombatSimulator.estimateIncomingNexusDamage(
             attackers = attackers,
             blockPairings = pairings,
@@ -866,6 +910,64 @@ object EnemyAIController {
             attackerIsPlayer = true,
             state = state
         )
+
+        val ephemeralBlockers = availableBlockers.filter {
+            !it.template.isChampion && !it.isSilenced && it.keywords.contains(Keyword.EPHEMERAL)
+        }
+        if (ephemeralBlockers.isNotEmpty() && unblockedAttackers.isNotEmpty()) {
+            val rankedForEphemeral = unblockedAttackers.sortedByDescending {
+                CombatSimulator.simulatePair(it, null, state.spellStack, state).damageToDefenderNexus
+            }
+            for (atk in rankedForEphemeral) {
+                if (pairings.containsKey(atk.instanceId)) continue
+                val unblockedDmg = CombatSimulator.simulatePair(atk, null, state.spellStack, state).damageToDefenderNexus
+                if (unblockedDmg <= 0) continue
+                val bestEph = legalBlockersFor(atk)
+                    .filter { !it.template.isChampion && !it.isSilenced && it.keywords.contains(Keyword.EPHEMERAL) }
+                    .firstOrNull { blk ->
+                        val sim = CombatSimulator.simulatePair(atk, blk, state.spellStack, state)
+                        !wouldFeedFiora(atk, sim) && (unblockedDmg - sim.damageToDefenderNexus >= 1 || sim.attackerDies)
+                    }
+                if (bestEph != null) {
+                    val sim = CombatSimulator.simulatePair(atk, bestEph, state.spellStack, state)
+                    pairings[atk.instanceId] = bestEph.instanceId
+                    availableBlockers.remove(bestEph)
+                    unblockedAttackers.remove(atk)
+                    currentIncoming = maxOf(0, currentIncoming - (unblockedDmg - sim.damageToDefenderNexus))
+                }
+            }
+        }
+
+        // Ngăn quân Hút Máu hồi máu lớn hoặc đỡ đòn sát thương >= 5 bằng token rẻ khi máu Nhà Chính trung bình
+        val playerNeedsHeal = state.playerNexusHp < state.playerMaxHp
+        val bleedCandidates = unblockedAttackers.filter { atk ->
+            val unblockedDmg = CombatSimulator.simulatePair(atk, null, state.spellStack, state).damageToDefenderNexus
+            val isLifesteal = !atk.isSilenced && atk.keywords.contains(Keyword.LIFESTEAL) && playerNeedsHeal && unblockedDmg >= 2
+            val isHeavyBleed = unblockedDmg >= 5 && (state.enemyNexusHp - currentIncoming) <= 12
+            isLifesteal || isHeavyBleed
+        }.sortedByDescending {
+            CombatSimulator.simulatePair(it, null, state.spellStack, state).damageToDefenderNexus
+        }
+        for (atk in bleedCandidates) {
+            if (pairings.containsKey(atk.instanceId)) continue
+            val unblockedDmg = CombatSimulator.simulatePair(atk, null, state.spellStack, state).damageToDefenderNexus
+            val cheapBlocker = legalBlockersFor(atk)
+                .filter { !it.template.isChampion && CombatSimulator.threatScore(it, state) <= 3.5 }
+                .filter { blk ->
+                    val sim = CombatSimulator.simulatePair(atk, blk, state.spellStack, state)
+                    !wouldFeedFiora(atk, sim) && !sim.blockerDiedOnStack && (unblockedDmg - sim.damageToDefenderNexus >= 3 || (!atk.isSilenced && atk.keywords.contains(Keyword.LIFESTEAL) && sim.damageToDefenderNexus == 0))
+                }
+                .minByOrNull { CombatSimulator.threatScore(it, state) }
+            if (cheapBlocker != null) {
+                val sim = CombatSimulator.simulatePair(atk, cheapBlocker, state.spellStack, state)
+                pairings[atk.instanceId] = cheapBlocker.instanceId
+                availableBlockers.remove(cheapBlocker)
+                unblockedAttackers.remove(atk)
+                currentIncoming = maxOf(0, currentIncoming - (unblockedDmg - sim.damageToDefenderNexus))
+            }
+        }
+
+        // Tầng 3 (Chump Block): nếu sát thương còn lại đưa HP Nhà Chính AI <= 0 hoặc <= 4 HP (ngưỡng an toàn)
         if (currentIncoming >= state.enemyNexusHp || (state.enemyNexusHp - currentIncoming) <= CHUMP_BLOCK_SAFETY_HP) {
             // Ưu tiên chặn quân KHÔNG có Áp Đảo trước; chỉ chặn Áp Đảo nếu giúp giảm sát thương sinh tồn
             val sortedThreatAttackers = unblockedAttackers.sortedWith(
@@ -883,7 +985,9 @@ object EnemyAIController {
                 val chosenChump = legalBlockersFor(atk)
                     .filter { blk ->
                         val sim = CombatSimulator.simulatePair(atk, blk, state.spellStack, state)
-                        if (isOverwhelm) {
+                        if (wouldFeedFiora(atk, sim) && currentIncoming < state.enemyNexusHp) {
+                            false
+                        } else if (isOverwhelm) {
                             sim.damageToDefenderNexus < unblockedDmg
                         } else {
                             !sim.blockerDiedOnStack || currentIncoming >= state.enemyNexusHp
@@ -1274,6 +1378,43 @@ object EnemyAIController {
             }
         }
         return null
+    }
+
+    private fun isUnitAlreadyDyingOnStack(unit: UnitOnBoard, state: CombatState): Boolean {
+        if (state.spellStack.isEmpty()) return false
+        return CombatSimulator.simulatePair(
+            attacker = unit,
+            blocker = null,
+            pendingStack = state.spellStack,
+            state = state
+        ).attackerDiedOnStack
+    }
+
+    private fun doesBarrierSaveAiUnit(unit: UnitOnBoard, state: CombatState): Boolean {
+        val withBarrier = unit.copy(hasBarrier = true)
+        val stackSim = CombatSimulator.simulatePair(
+            attacker = withBarrier,
+            blocker = null,
+            pendingStack = state.spellStack,
+            state = state
+        )
+        if (stackSim.attackerDiedOnStack) return false
+        if (state.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE) {
+            for ((atkId, blkId) in state.blockPairings) {
+                if (blkId == unit.instanceId) {
+                    val atk = state.playerBoard.find { it.instanceId == atkId } ?: continue
+                    if (CombatSimulator.simulatePair(atk, withBarrier, state.spellStack, state).blockerDies) {
+                        return false
+                    }
+                } else if (atkId == unit.instanceId) {
+                    val blk = state.playerBoard.find { it.instanceId == blkId }
+                    if (CombatSimulator.simulatePair(withBarrier, blk, state.spellStack, state).attackerDies) {
+                        return false
+                    }
+                }
+            }
+        }
+        return true
     }
 
     private fun pickExpendableAiSacrifice(state: CombatState): UnitOnBoard? {
