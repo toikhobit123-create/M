@@ -1054,18 +1054,18 @@ fun CombatScreen(
         val combatTileWidth = combatTileHeight * 1.58f
         val unitGap = vw(1.05f)
 
-        // Exact img_board_arena_bg (1076x614 ContentScale.Crop) geometry for right-side Mana/Action Dial
-        val bgImgW = 1076f
-        val bgImgH = 614f
+        // Exact img_board_arena_bg (2752x1536 ContentScale.Crop) geometry for right-side Mana/Action Dial
+        val bgImgW = 2752f
+        val bgImgH = 1536f
         val bgScaleDp = maxOf(maxWidth.value / bgImgW, maxHeight.value / bgImgH)
         val bgDrawnW = (bgImgW * bgScaleDp).dp
         val bgOffsetX = (maxWidth - bgDrawnW) / 2f
-        val actionDiameter = (98f * bgScaleDp).dp.coerceIn(48.dp, 80.dp)
-        val dialHeight = (244f * bgScaleDp).dp.coerceIn(136.dp, 202.dp)
+        val actionDiameter = (245f * bgScaleDp).dp.coerceIn(48.dp, 80.dp)
+        val dialHeight = (610f * bgScaleDp).dp.coerceIn(136.dp, 202.dp)
         val dialWidth = (dialHeight * 0.94f).coerceIn(148.dp, 184.dp)
         val minOrbCenterX = maxOf(maxWidth * 0.72f, actionDiameter / 2f + safeStart + 120.dp)
         val maxOrbCenterX = (maxWidth - safeEnd - actionDiameter / 2f - 6.dp).coerceAtLeast(minOrbCenterX)
-        val rawOrbCenterX = bgOffsetX + (927f * bgScaleDp).dp
+        val rawOrbCenterX = bgOffsetX + (2370f * bgScaleDp).dp
         val orbCenterX = rawOrbCenterX.coerceIn(minOf(minOrbCenterX, maxOrbCenterX), maxOrbCenterX)
         val dialEndPadding = (maxWidth - (orbCenterX + actionDiameter / 2f + 6.dp)).coerceAtLeast(safeEnd + 2.dp)
         val boardEndPadding = maxOf(
@@ -1480,6 +1480,7 @@ fun CombatScreen(
             onCommitAttack = onCommitAttack,
             onCommitBlock = onCommitBlock,
             onPassTurn = onPassTurn,
+            showBackdropHousing = true,
             manaPreview = activeManaPreview,
             spentRegularIndices = spentRegularIndices,
             spentSpellIndices = spentSpellIndices,

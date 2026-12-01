@@ -246,9 +246,8 @@ fun LorScreenBackdrop(
 }
 
 /**
- * Full-bleed LoR Dark & Metallic Obsidian Stone Battlefield (#0A111F) with textured stone slabs,
- * arcane cyan corner glows, luminous frosted ice fissures, corner filigree brackets,
- * bottom-up mist lighting, and glowing #D4AF37->#FFD700 gold centerline.
+ * Full-bleed HD LoR Kayn/Rhaast Shadow Arena Battlefield (#0A111F) with subtle outer vignette
+ * for HUD and card readability without obscuring the arena art.
  */
 @Composable
 fun FreljordBattlefieldBackground(
@@ -471,8 +470,8 @@ fun FacetedNexusCrystal(
 
 /**
  * Anchors live HP plaques and interactive Nexus hitboxes directly over the Enemy (top-left red gem)
- * and Player (bottom-left blue gem) Nexuses painted inside R.drawable.img_board_arena_bg (1076x614),
- * replacing the baked "20" numbers cleanly using exact ContentScale.Crop geometry.
+ * and Player (bottom-left blue gem) Nexuses painted inside R.drawable.img_board_arena_bg (2752x1536),
+ * displaying actual Player and Enemy Nexus HP using exact ContentScale.Crop geometry.
  */
 @Composable
 fun ArenaBoardNexusOverlay(
@@ -493,15 +492,15 @@ fun ArenaBoardNexusOverlay(
         val containerH = maxHeight
         if (containerW <= 1.dp || containerH <= 1.dp) return@BoxWithConstraints
 
-        val imgW = 1076f
-        val imgH = 614f
+        val imgW = 2752f
+        val imgH = 1536f
         val scaleDp = maxOf(containerW.value / imgW, containerH.value / imgH)
         val drawnW = (imgW * scaleDp).dp
         val drawnH = (imgH * scaleDp).dp
         val offsetX = (containerW - drawnW) / 2f
         val offsetY = (containerH - drawnH) / 2f
 
-        // Enemy Nexus in img_board_arena_bg: crystal+plaque ~ x=[100..211], y=[200..260]; "20" box ~ x=[161..210], y=[213..249]
+        // Enemy Nexus in img_board_arena_bg (2752x1536): gem+plaque ~ x=[292..542], y=[534..642]; HP plaque ~ x=[452..540], y=[552..624]
         ArenaSingleNexusOverlay(
             hp = enemyHp,
             maxHp = enemyMaxHp,
@@ -512,20 +511,20 @@ fun ArenaBoardNexusOverlay(
             imgOffsetY = offsetY,
             containerW = containerW,
             containerH = containerH,
-            plaqueImgLeft = 161f,
-            plaqueImgTop = 213f,
-            plaqueImgWidth = 49f,
-            plaqueImgHeight = 36f,
-            nexusImgLeft = 100f,
-            nexusImgTop = 200f,
-            nexusImgWidth = 112f,
-            nexusImgHeight = 60f,
+            plaqueImgLeft = 452f,
+            plaqueImgTop = 552f,
+            plaqueImgWidth = 88f,
+            plaqueImgHeight = 72f,
+            nexusImgLeft = 292f,
+            nexusImgTop = 534f,
+            nexusImgWidth = 250f,
+            nexusImgHeight = 108f,
             hpTestTag = "enemy_nexus_hp",
             onBoundsChanged = onEnemyNexusBoundsChanged,
             onClick = onEnemyNexusClick
         )
 
-        // Player Nexus in img_board_arena_bg: crystal+plaque ~ x=[100..211], y=[332..392]; "20" box ~ x=[161..210], y=[343..379]
+        // Player Nexus in img_board_arena_bg (2752x1536): gem+plaque ~ x=[292..542], y=[866..974]; HP plaque ~ x=[452..540], y=[882..954]
         ArenaSingleNexusOverlay(
             hp = playerHp,
             maxHp = playerMaxHp,
@@ -536,14 +535,14 @@ fun ArenaBoardNexusOverlay(
             imgOffsetY = offsetY,
             containerW = containerW,
             containerH = containerH,
-            plaqueImgLeft = 161f,
-            plaqueImgTop = 343f,
-            plaqueImgWidth = 49f,
-            plaqueImgHeight = 36f,
-            nexusImgLeft = 100f,
-            nexusImgTop = 332f,
-            nexusImgWidth = 112f,
-            nexusImgHeight = 60f,
+            plaqueImgLeft = 452f,
+            plaqueImgTop = 882f,
+            plaqueImgWidth = 88f,
+            plaqueImgHeight = 72f,
+            nexusImgLeft = 292f,
+            nexusImgTop = 866f,
+            nexusImgWidth = 250f,
+            nexusImgHeight = 108f,
             hpTestTag = "player_nexus_hp",
             onBoundsChanged = onPlayerNexusBoundsChanged,
             onClick = onPlayerNexusClick
@@ -574,7 +573,7 @@ private fun ArenaSingleNexusOverlay(
     onBoundsChanged: ((Rect) -> Unit)?,
     onClick: () -> Unit
 ) {
-    val effectivePlaqueImgWidth = if (hp >= 100) maxOf(plaqueImgWidth, 58f) else plaqueImgWidth
+    val effectivePlaqueImgWidth = if (hp >= 100) maxOf(plaqueImgWidth, 108f) else plaqueImgWidth
     val hitW = (maxOf(nexusImgWidth, (plaqueImgLeft - nexusImgLeft) + effectivePlaqueImgWidth) * scaleDp).dp.coerceAtLeast(64.dp)
     val hitH = (nexusImgHeight * scaleDp).dp.coerceAtLeast(48.dp)
     val hitLeft = (imgOffsetX + (nexusImgLeft * scaleDp).dp).coerceIn(0.dp, (containerW - hitW).coerceAtLeast(0.dp))
@@ -584,7 +583,7 @@ private fun ArenaSingleNexusOverlay(
     val plaqueH = (plaqueImgHeight * scaleDp).dp.coerceAtLeast(22.dp)
     val plaqueRelX = ((imgOffsetX + (plaqueImgLeft * scaleDp).dp) - hitLeft).coerceAtLeast(0.dp)
     val plaqueRelY = ((imgOffsetY + (plaqueImgTop * scaleDp).dp) - hitTop).coerceAtLeast(0.dp)
-    val baseFontSp = (plaqueH.value * 0.54f).coerceIn(11.5f, 19f)
+    val baseFontSp = (plaqueH.value * 0.56f).coerceIn(11.5f, 20f)
     val hpFontSp = (if (hp >= 100) baseFontSp * 0.80f else baseFontSp).sp
 
     val descLabel = if (isEnemy) {
